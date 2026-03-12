@@ -1,0 +1,5 @@
+.build/
+*.dmg
+*.app/
+DerivedData/
+.DS_Store
