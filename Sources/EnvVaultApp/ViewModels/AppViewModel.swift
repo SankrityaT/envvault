@@ -49,17 +49,50 @@ public final class AppViewModel: ObservableObject {
     func addProject(at path: String) {
         do {
             let envFiles = ProjectScanner.findEnvFiles(in: path)
-            let name = URL(fileURLWithPath: path).lastPathComponent
-            let project = VaultProject(name: name, folderPath: path, trackedFiles: envFiles)
-            try store.addProject(project)
 
-            for envFile in envFiles {
-                let filePath = (path as NSString).appendingPathComponent(envFile)
-                _ = try store.importEnvFile(at: filePath, for: project)
+            if !envFiles.isEmpty {
+                // This folder itself has .env files — add it as a project
+                let name = URL(fileURLWithPath: path).lastPathComponent
+                let project = VaultProject(name: name, folderPath: path, trackedFiles: envFiles)
+                try store.addProject(project)
+
+                for envFile in envFiles {
+                    let filePath = (path as NSString).appendingPathComponent(envFile)
+                    _ = try store.importEnvFile(at: filePath, for: project)
+                }
+
+                loadProjects()
+                selectProject(project.id)
+            } else {
+                // No .env files here — scan subdirectories for projects
+                let existingPaths = Set((try store.listProjects()).map { $0.folderPath })
+                let results = ProjectScanner.scan(root: path)
+
+                if results.isEmpty {
+                    errorMessage = "No .env files found in this folder or its subdirectories."
+                    return
+                }
+
+                var lastProjectId: UUID?
+                for result in results {
+                    if existingPaths.contains(result.path) { continue }
+
+                    let name = URL(fileURLWithPath: result.path).lastPathComponent
+                    let project = VaultProject(name: name, folderPath: result.path, trackedFiles: result.envFiles)
+                    try store.addProject(project)
+
+                    for envFile in result.envFiles {
+                        let filePath = (result.path as NSString).appendingPathComponent(envFile)
+                        _ = try store.importEnvFile(at: filePath, for: project)
+                    }
+                    lastProjectId = project.id
+                }
+
+                loadProjects()
+                if let id = lastProjectId {
+                    selectProject(id)
+                }
             }
-
-            loadProjects()
-            selectProject(project.id)
         } catch {
             errorMessage = error.localizedDescription
         }
