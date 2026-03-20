@@ -123,6 +123,17 @@ public final class VaultStore {
         return all
     }
 
+    public func updateEntry(_ entryId: UUID, newValue: String) throws {
+        guard let idx = index.entries.firstIndex(where: { $0.id == entryId }) else { return }
+        index.entries[idx].updatedAt = Date()
+        try saveIndex()
+
+        let projectId = index.entries[idx].projectId
+        var values = loadValuesFromKeychain(projectId: projectId)
+        values[entryId.uuidString] = newValue
+        try saveValuesToKeychain(projectId: projectId, values: values)
+    }
+
     public func removeEntry(_ entryId: UUID) throws {
         guard let entry = index.entries.first(where: { $0.id == entryId }) else { return }
         let projectId = entry.projectId

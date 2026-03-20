@@ -4,8 +4,13 @@ import AppKit
 
 struct EntryRowView: View {
     let entry: VaultEntry
+    var onUpdate: ((String) -> Void)?
+    var onDelete: (() -> Void)?
+
     @State private var isRevealed = false
     @State private var isCopied = false
+    @State private var isEditing = false
+    @State private var editValue = ""
 
     var maskedValue: String {
         if entry.value.count <= 4 {
@@ -27,21 +32,39 @@ struct EntryRowView: View {
                 .font(.system(size: 13, design: .monospaced))
                 .foregroundStyle(.quaternary)
 
-            Text(isRevealed ? entry.value : maskedValue)
+            if isEditing {
+                TextField("Value", text: $editValue, onCommit: {
+                    commitEdit()
+                })
                 .font(.system(size: 13, design: .monospaced))
-                .foregroundStyle(isRevealed ? .primary : .secondary)
-                .lineLimit(1)
+                .textFieldStyle(.plain)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 12)
-                .padding(.vertical, 10)
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    copyToClipboard(entry.value)
-                    withAnimation(.easeInOut(duration: 0.15)) { isCopied = true }
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
-                        withAnimation { isCopied = false }
+                .padding(.vertical, 8)
+                .background(Color(nsColor: .textBackgroundColor))
+                .clipShape(RoundedRectangle(cornerRadius: 4))
+                .padding(.horizontal, 4)
+                .onExitCommand { cancelEdit() }
+            } else {
+                Text(isRevealed ? entry.value : maskedValue)
+                    .font(.system(size: 13, design: .monospaced))
+                    .foregroundStyle(isRevealed ? .primary : .secondary)
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 10)
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        copyToClipboard(entry.value)
+                        withAnimation(.easeInOut(duration: 0.15)) { isCopied = true }
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                            withAnimation { isCopied = false }
+                        }
                     }
-                }
+                    .onTapGesture(count: 2) {
+                        startEditing()
+                    }
+            }
 
             HStack(spacing: 4) {
                 if isCopied {
@@ -51,15 +74,41 @@ struct EntryRowView: View {
                         .transition(.scale.combined(with: .opacity))
                 }
 
-                Button(action: { isRevealed.toggle() }) {
-                    Image(systemName: isRevealed ? "eye.slash" : "eye")
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
+                if isEditing {
+                    Button(action: { commitEdit() }) {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: 14))
+                            .foregroundStyle(.green)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Save")
+
+                    Button(action: { cancelEdit() }) {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 14))
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Cancel")
+                } else {
+                    Button(action: { startEditing() }) {
+                        Image(systemName: "pencil")
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Edit value")
+
+                    Button(action: { isRevealed.toggle() }) {
+                        Image(systemName: isRevealed ? "eye.slash" : "eye")
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .help(isRevealed ? "Hide value" : "Reveal value")
                 }
-                .buttonStyle(.plain)
-                .help(isRevealed ? "Hide value" : "Reveal value")
             }
-            .frame(width: 52)
+            .frame(width: 64)
             .padding(.trailing, 8)
         }
         .background(Color(nsColor: .controlBackgroundColor))
@@ -67,10 +116,32 @@ struct EntryRowView: View {
             Button("Copy Key") { copyToClipboard(entry.key) }
             Button("Copy Value") { copyToClipboard(entry.value) }
             Divider()
+            Button("Edit Value") { startEditing() }
             Button(isRevealed ? "Hide Value" : "Reveal Value") {
                 isRevealed.toggle()
             }
+            if onDelete != nil {
+                Divider()
+                Button("Delete", role: .destructive) { onDelete?() }
+            }
         }
+    }
+
+    private func startEditing() {
+        editValue = entry.value
+        isRevealed = true
+        isEditing = true
+    }
+
+    private func commitEdit() {
+        if editValue != entry.value {
+            onUpdate?(editValue)
+        }
+        isEditing = false
+    }
+
+    private func cancelEdit() {
+        isEditing = false
     }
 
     private func copyToClipboard(_ string: String) {

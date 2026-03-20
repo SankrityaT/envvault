@@ -44,7 +44,11 @@ struct ProjectDetailView: View {
 
                             VStack(spacing: 1) {
                                 ForEach(fileEntries.sorted(by: { $0.key < $1.key })) { entry in
-                                    EntryRowView(entry: entry)
+                                    EntryRowView(
+                                        entry: entry,
+                                        onUpdate: { newValue in viewModel.updateEntry(entry, newValue: newValue) },
+                                        onDelete: { viewModel.deleteEntry(entry) }
+                                    )
                                 }
                             }
                             .clipShape(RoundedRectangle(cornerRadius: 8))

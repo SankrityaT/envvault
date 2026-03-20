@@ -98,6 +98,41 @@ public final class AppViewModel: ObservableObject {
         }
     }
 
+    func updateEntry(_ entry: VaultEntry, newValue: String) {
+        do {
+            try store.updateEntry(entry.id, newValue: newValue)
+
+            // Auto-write to disk if project folder exists
+            if let project = store.getProject(byId: entry.projectId), project.folderExists {
+                let updatedEntry = VaultEntry(
+                    id: entry.id, projectId: entry.projectId,
+                    key: entry.key, value: newValue,
+                    sourceFile: entry.sourceFile,
+                    createdAt: entry.createdAt, updatedAt: Date()
+                )
+                try RestoreManager.restore(entries: [updatedEntry], to: project.folderPath)
+            }
+
+            // Refresh UI
+            if let pid = selectedProjectId {
+                loadEntries(for: pid)
+            }
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func deleteEntry(_ entry: VaultEntry) {
+        do {
+            try store.removeEntry(entry.id)
+            if let pid = selectedProjectId {
+                loadEntries(for: pid)
+            }
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
     func removeProject(_ id: UUID) {
         do {
             try store.removeProject(id)
